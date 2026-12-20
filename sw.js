@@ -1,7 +1,7 @@
 /* Ironbook service worker: caches the whole app so it opens with no internet (gym basements).
    The block between the BUILD markers is written by tools/build_sw.py. */
 // BUILD:START
-const VERSION='2c7cdc070ce6';
+const VERSION='94a0fcc30bda';
 const ASSETS=[
   './',
   'index.html',

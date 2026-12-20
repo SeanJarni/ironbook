@@ -1327,18 +1327,8 @@ export default function WorkoutLogger() {
               />
             </div>
 
-            {activeItems.length >= 2 && (
-              <div className="flex items-center justify-between px-1">
-                <p className="text-xs text-[#8E8E93]">
-                  {linkMode ? 'Tick the exercises to alternate between' : `${activeItems.length} exercises`}
-                </p>
-                <button
-                  onClick={() => { setLinkMode(!linkMode); setLinkSel([]); }}
-                  className={`text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1 ${linkMode ? 'bg-[#1C1C1E] text-white' : 'bg-[#007AFF]/10 text-[#007AFF]'}`}
-                >
-                  <Link2 className="w-3.5 h-3.5" /> {linkMode ? 'Cancel' : 'Link superset'}
-                </button>
-              </div>
+            {linkMode && (
+              <p className="text-xs font-semibold text-[#007AFF] px-1">Tick the exercises to alternate between, then tap Link at the bottom.</p>
             )}
 
             {activeItems.length === 0 ? (
@@ -1629,6 +1619,12 @@ export default function WorkoutLogger() {
 
             {linkMode && (
               <div className="sticky bottom-24 z-30 flex gap-2">
+                <button
+                  onClick={() => { setLinkMode(false); setLinkSel([]); }}
+                  className="px-4 py-3 rounded-2xl bg-white border border-[#E5E5EA] text-[#1C1C1E] font-semibold text-sm shadow-lg"
+                >
+                  Cancel
+                </button>
                 <button
                   onClick={confirmLink}
                   disabled={linkSel.length < 2}
@@ -2023,6 +2019,21 @@ export default function WorkoutLogger() {
       </div>
 
       <footer className="text-center text-[11px] text-[#AEAEB2] pt-2 pb-28">Sean Jarnagin</footer>
+
+      {activeTab === 'workout' && workoutMode === 'active' && activeItems.length >= 2 && !linkMode && (
+        <button
+          onClick={() => { setLinkMode(true); setLinkSel([]); }}
+          className="fixed z-40 flex items-center gap-1.5 bg-[#007AFF] text-white text-sm font-semibold pl-3.5 pr-4 h-12 rounded-full shadow-lg active:scale-95 transition"
+          style={{
+            right: 'max(16px, calc(50% - 224px + 16px))',
+            bottom: `calc(env(safe-area-inset-bottom) + ${timer ? 164 : 84}px)`,
+            boxShadow: '0 6px 20px rgba(0,122,255,0.35)',
+          }}
+          aria-label="Link exercises into a superset"
+        >
+          <Link2 className="w-5 h-5" /> Link
+        </button>
+      )}
 
       {timer && (
         <div className={`fixed left-1/2 -translate-x-1/2 bottom-[76px] z-50 w-[calc(100%-24px)] max-w-[424px] rounded-2xl shadow-lg px-4 py-3 flex items-center gap-3 ${timer.phase === 'work' ? 'bg-[#E04F3E] text-white' : 'bg-[#1C1C1E] text-white'}`} role="timer" aria-live="off">
