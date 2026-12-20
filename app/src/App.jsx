@@ -74,6 +74,10 @@ const runInfo = (list, idx) => {
 const entryDate = (k) => k.slice(0, 10);
 
 const QUICK_ACTIVITIES = ['Run', 'Bike', 'Swim', 'Walk', 'Abs', 'Climb', 'Hike', 'Stretch'];
+// Stretch is logged with how long: under 30 minutes, or 30 minutes and up
+const STRETCH_OPTIONS = ['Stretch <30 min', 'Stretch 30+ min'];
+const ACTIVITY_VALUES = [...QUICK_ACTIVITIES, ...STRETCH_OPTIONS];
+const isStretch = (a) => a === 'Stretch' || STRETCH_OPTIONS.includes(a);
 
 // Local calendar date (toISOString is UTC, which flips to tomorrow after 7 pm Eastern)
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -807,6 +811,15 @@ export default function WorkoutLogger() {
     showToast(`Saved: ${entry.name}`);
   };
 
+  const [stretchPick, setStretchPick] = useState(false);
+  const setStretch = (choice) => {
+    const dayActs = activities[selectedDate] || [];
+    const list = [...dayActs.filter((a) => !isStretch(a)), ...(choice ? [choice] : [])];
+    setActivities((prev) => ({ ...prev, [selectedDate]: list }));
+    pushDoc('act_' + selectedDate, { list });
+    setStretchPick(false);
+  };
+
   const toggleQuickActivity = (act) => {
     const dayActs = activities[selectedDate] || [];
     const list = dayActs.includes(act) ? dayActs.filter((a) => a !== act) : [...dayActs, act];
@@ -929,7 +942,7 @@ export default function WorkoutLogger() {
     });
     const actsIn = {};
     Object.entries(isObj(b.activities) ? b.activities : {}).forEach(([d, v]) => {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Array.isArray(v)) actsIn[d] = v.filter((a) => QUICK_ACTIVITIES.includes(a));
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Array.isArray(v)) actsIn[d] = v.filter((a) => ACTIVITY_VALUES.includes(a));
     });
     const customIn = (Array.isArray(b.customExercises) ? b.customExercises : [])
       .filter((e) => isObj(e) && typeof e.id === 'string' && typeof e.name === 'string')
@@ -1086,6 +1099,24 @@ export default function WorkoutLogger() {
           <h2 className="text-sm font-semibold text-[#8E8E93] uppercase tracking-wider">Did the thing</h2>
           <div className="grid grid-cols-2 gap-2.5">
             {QUICK_ACTIVITIES.map((act) => {
+              if (act === 'Stretch') {
+                const got = dayActs.find(isStretch);
+                return (
+                  <button
+                    key={act}
+                    onClick={() => (got ? setStretch(null) : setStretchPick(!stretchPick))}
+                    className={`flex items-center gap-2.5 p-3 rounded-xl border transition text-left ${
+                      got ? 'bg-[#007AFF]/10 border-[#007AFF] text-[#007AFF]' : stretchPick ? 'bg-white border-[#007AFF] text-[#1C1C1E]' : 'bg-[#F5F5F7] border-transparent text-[#1C1C1E]'
+                    }`}
+                    aria-expanded={stretchPick}
+                  >
+                    {got ? <CheckSquare className="w-5 h-5 shrink-0" /> : <Square className="w-5 h-5 text-[#8E8E93] shrink-0" />}
+                    <span className="font-medium text-sm leading-tight">
+                      Stretch{got && got !== 'Stretch' ? <span className="block text-xs font-semibold">{got.replace('Stretch ', '')}</span> : null}
+                    </span>
+                  </button>
+                );
+              }
               const checked = dayActs.includes(act);
               return (
                 <button
@@ -1100,6 +1131,18 @@ export default function WorkoutLogger() {
                 </button>
               );
             })}
+            {stretchPick && !dayActs.some(isStretch) && (
+              <div className="col-span-2 rounded-xl bg-[#007AFF]/5 border border-[#007AFF]/30 p-2.5 space-y-2">
+                <p className="text-xs font-semibold text-[#007AFF]">How long did you stretch?</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {STRETCH_OPTIONS.map((o) => (
+                    <button key={o} onClick={() => setStretch(o)} className="py-2.5 rounded-lg bg-[#007AFF] text-white text-sm font-semibold">
+                      {o === STRETCH_OPTIONS[0] ? 'Under 30 min' : '30 min or more'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
