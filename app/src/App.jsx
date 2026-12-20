@@ -1014,7 +1014,7 @@ export default function WorkoutLogger() {
   const renderToday = () => {
     const dayActs = activities[selectedDate] || [];
     const dayKeys = Object.keys(logs).filter((k) => entryDate(k) === selectedDate).sort();
-    const loggedToday = dayKeys.length ? { name: dayKeys.map((k) => logs[k].name).join(' + ') } : null;
+    const isToday = selectedDate === todayISO();
     return (
       <div className="space-y-5">
         <div className="flex items-center justify-between">
@@ -1030,14 +1030,33 @@ export default function WorkoutLogger() {
           />
         </div>
 
+        {(dayKeys.length > 0 || dayActs.length > 0) && (
+          <div className="bg-white rounded-2xl border border-[#E5E5EA] p-4 space-y-2.5">
+            <h2 className="text-sm font-semibold text-[#8E8E93] uppercase tracking-wider">
+              {isToday ? 'Logged today' : `Logged ${prettyDate(selectedDate)}`}
+            </h2>
+            <div className="flex flex-wrap gap-1.5">
+              {dayKeys.map((k) => (
+                <button
+                  key={k}
+                  onClick={() => { setActiveTab('workout'); setWorkoutMode('list'); setOpenEntry(k); window.scrollTo(0, 0); }}
+                  className="inline-flex items-center gap-1 text-sm font-semibold text-[#1E7B3A] bg-[#34C759]/12 px-2.5 py-1 rounded-full max-w-full"
+                >
+                  <Dumbbell className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{logs[k].name}</span>
+                </button>
+              ))}
+              {dayActs.map((a) => (
+                <span key={a} className="inline-flex items-center gap-1 text-sm font-semibold text-[#007AFF] bg-[#007AFF]/10 px-2.5 py-1 rounded-full">
+                  <Check className="w-3.5 h-3.5" /> {a}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="bg-white rounded-2xl border border-[#E5E5EA] p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[#8E8E93] uppercase tracking-wider">Lift</h2>
-            {loggedToday && (
-              <span className="text-xs font-medium text-[#34C759] bg-[#34C759]/10 px-2 py-0.5 rounded-full">
-                Logged: {loggedToday.name}
-              </span>
-            )}
           </div>
           <div className="grid grid-cols-1 gap-2">
             {routines.map((r) => (
@@ -1089,13 +1108,18 @@ export default function WorkoutLogger() {
 
   // The Workout tab's front page: one card per workout, newest first
   const renderWorkoutList = () => {
-    const keys = Object.keys(logs).sort().reverse();
+    // Workouts and check-off days together, newest first (a day's workouts, then its check-offs)
+    const rows = [
+      ...Object.keys(logs).map((k) => ({ k, date: entryDate(k), sort: entryDate(k) + '|b' + k })),
+      ...Object.keys(activities).filter((d) => (activities[d] || []).length).map((d) => ({ k: 'act:' + d, date: d, act: true, sort: d + '|a' })),
+    ].sort((a, b) => (a.sort < b.sort ? 1 : -1));
+    const keys = rows.map((r) => r.k);
     const months = [];
-    keys.forEach((k) => {
-      const [y, m] = entryDate(k).split('-').map(Number);
+    rows.forEach((r) => {
+      const [y, m] = r.date.split('-').map(Number);
       const label = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
       if (!months.length || months[months.length - 1].label !== label) months.push({ label, keys: [] });
-      months[months.length - 1].keys.push(k);
+      months[months.length - 1].keys.push(r.k);
     });
     const doneSets = activeItems.reduce((a, i) => a + i.sets.filter((x) => x.done).length, 0);
     const allSets = activeItems.reduce((a, i) => a + i.sets.length, 0);
@@ -1150,6 +1174,26 @@ export default function WorkoutLogger() {
             <div key={mo.label} className="space-y-2">
               <h2 className="text-xs font-semibold text-[#8E8E93] uppercase tracking-wider px-1 pt-1">{mo.label}</h2>
               {mo.keys.map((k) => {
+                if (k.startsWith('act:')) {
+                  const d = k.slice(4);
+                  const [yy, mm, dd] = d.split('-').map(Number);
+                  const dt = new Date(yy, mm - 1, dd);
+                  return (
+                    <div key={k} className="flex items-center gap-3 px-3 py-2 rounded-2xl bg-white/60 border border-dashed border-[#D1D1D6]">
+                      <div className="w-12 shrink-0 text-center">
+                        <p className="text-[10px] font-bold uppercase text-[#007AFF] leading-none">{dt.toLocaleDateString(undefined, { weekday: 'short' })}</p>
+                        <p className="text-base font-bold text-[#1C1C1E] leading-tight">{dt.getDate()}</p>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 flex-1 min-w-0">
+                        {activities[d].map((a) => (
+                          <span key={a} className="inline-flex items-center gap-1 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 px-2 py-0.5 rounded-full">
+                            <Check className="w-3 h-3" /> {a}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                }
                 const e = logs[k];
                 const open = openEntry === k;
                 const d = (() => { const [y, m, dd] = entryDate(k).split('-').map(Number); return new Date(y, m - 1, dd); })();
