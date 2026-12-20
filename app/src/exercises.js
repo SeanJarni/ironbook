@@ -56,6 +56,7 @@ export const DEFAULT_EXERCISES = [
     ['pu-standard', 'Standard Push-Ups'],
     ['pu-wide', 'Wide Grip Push-Ups'],
     ['pu-diamond', 'Diamond Push-Ups'],
+    ['pu-military', 'Military Push-Ups'],
     ['pu-incline', 'Incline Push-Ups'],
     ['pu-decline', 'Decline Push-Ups'],
     ['pu-pike', 'Pike Push-Ups'],
