@@ -113,7 +113,7 @@ const store = (key, value) => {
 
 // A second copy of everything in IndexedDB. iPhone clears localStorage more readily,
 // so on start-up anything missing from localStorage is restored from here.
-const IDB_KEYS = ['wl_logs_v3', 'wl_activities_v3', 'wl_custom_v3', 'wl_photos_v3', 'wl_draft_v3'];
+const IDB_KEYS = ['wl_logs_v3', 'wl_activities_v3', 'wl_custom_v3', 'wl_photos_v3', 'wl_draft_v3', 'wl_profile_v3'];
 // Which keys were missing from localStorage when the app opened (checked before anything is written)
 const LS_MISSING = new Set(IDB_KEYS.filter((k) => { try { return !localStorage.getItem(k); } catch (e) { return true; } }));
 let idbReady = false; // no IndexedDB writes until its saved copy has been read
@@ -206,6 +206,9 @@ export default function WorkoutLogger() {
   const [activeTab, setActiveTab] = useState(() => (hasDraft() ? 'workout' : 'today'));
   const [selectedDate, setSelectedDate] = useState(todayISO());
   const [customExercises, setCustomExercises] = useState(() => load('wl_custom_v3', []));
+  const [profile, setProfile] = useState(() => load('wl_profile_v3', {})); // { bodyweight }
+  useEffect(() => { store('wl_profile_v3', profile); }, [profile]);
+  const bodyweight = Number(profile.bodyweight) || 0;
   const exercises = [...DEFAULT_EXERCISES, ...customExercises];
   const routines = DEFAULT_ROUTINES;
   const [photos, setPhotos] = useState(() => load('wl_photos_v3', {}));
@@ -274,6 +277,7 @@ export default function WorkoutLogger() {
       if (saved.wl_activities_v3 && missing('wl_activities_v3')) setActivities(saved.wl_activities_v3);
       if (saved.wl_custom_v3 && missing('wl_custom_v3')) setCustomExercises(saved.wl_custom_v3);
       if (saved.wl_photos_v3 && missing('wl_photos_v3')) setPhotos(saved.wl_photos_v3);
+      if (saved.wl_profile_v3 && missing('wl_profile_v3')) setProfile(saved.wl_profile_v3);
       if (saved.wl_draft_v3 && missing('wl_draft_v3') && (saved.wl_draft_v3.items || []).length) {
         const d = saved.wl_draft_v3;
         setActiveItems(d.items); setActiveSessionName(d.name || 'Workout'); if (d.date) setActiveDate(d.date); setEditingKey(d.key || null);
@@ -342,6 +346,7 @@ export default function WorkoutLogger() {
             if (d.id.startsWith('log_')) rLogs[d.id.slice(4)] = v;
             else if (d.id.startsWith('act_')) rActs[d.id.slice(4)] = v.list || [];
             else if (d.id === 'custom') rCustom = v.exercises || [];
+            else if (d.id === 'profile' && !snap.metadata.hasPendingWrites) setProfile({ bodyweight: v.bodyweight || '' });
           });
           if (!s.ready) {
             // First answer from the account: keep anything made on this device that the
@@ -848,6 +853,7 @@ export default function WorkoutLogger() {
         activities,
         customExercises,
         photos,
+        profile,
       },
       null,
       1
@@ -932,7 +938,8 @@ export default function WorkoutLogger() {
     Object.entries(isObj(b.photos) ? b.photos : {}).forEach(([k, v]) => {
       if (typeof v === 'string' && v.startsWith('data:image/')) photosIn[k] = v;
     });
-    return { exportedAt: b.exportedAt, logs: logsIn, activities: actsIn, customExercises: customIn, photos: photosIn };
+    const profileIn = isObj(b.profile) && Number(b.profile.bodyweight) > 0 ? { bodyweight: String(Number(b.profile.bodyweight)) } : null;
+    return { exportedAt: b.exportedAt, logs: logsIn, activities: actsIn, customExercises: customIn, photos: photosIn, profile: profileIn };
   };
 
   const onRestoreFile = async (e) => {
@@ -958,6 +965,7 @@ export default function WorkoutLogger() {
       nActs = b.activities;
       nCustom = b.customExercises;
       setPhotos(b.photos);
+      if (b.profile) { setProfile(b.profile); pushDoc('profile', b.profile); }
     } else {
       nLogs = { ...logs, ...b.logs };
       nActs = { ...activities };
@@ -967,6 +975,7 @@ export default function WorkoutLogger() {
       const ids = new Set(customExercises.map((x) => x.id));
       nCustom = [...customExercises, ...b.customExercises.filter((x) => !ids.has(x.id))];
       setPhotos((prev) => ({ ...prev, ...b.photos }));
+      if (b.profile && !bodyweight) { setProfile(b.profile); pushDoc('profile', b.profile); }
     }
     setLogs(nLogs);
     setActivities(nActs);
@@ -1184,7 +1193,7 @@ export default function WorkoutLogger() {
                                   {(it.sets || []).length === 0 && <span className="text-xs text-[#AEAEB2]">No sets logged</span>}
                                   {(it.sets || []).map((st, si) => (
                                     <span key={si} className="text-xs font-medium text-[#1C1C1E] bg-[#F5F5F7] rounded-md px-1.5 py-0.5 tabular-nums">
-                                      {ex?.type === 'timed' ? fmtSecs(st.secs) : ex?.type === 'hold' ? `${Number(st.weight) ? st.weight + ' lb · ' : ''}${fmtSecs(st.secs)} hold` : ex?.type === 'bodyweight' ? `${st.reps} reps` : `${st.weight || 0} × ${st.reps}`}
+                                      {ex?.type === 'timed' ? fmtSecs(st.secs) : ex?.type === 'hold' ? `${Number(st.weight) ? st.weight + ' lb · ' : ''}${fmtSecs(st.secs)} hold` : ex?.type === 'bodyweight' ? (Number(st.weight) ? `BW+${st.weight} × ${st.reps}` : `${st.reps} reps`) : `${st.weight || 0} × ${st.reps}`}
                                     </span>
                                   ))}
                                 </div>
@@ -1277,7 +1286,7 @@ export default function WorkoutLogger() {
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-sm text-[#1C1C1E] truncate">{ex.name}</p>
                       <p className="text-xs text-[#8E8E93]">
-                        {ex.group} • {ex.type === 'timed' ? 'Timed rounds' : ex.type === 'hold' ? 'Timed hold' : ex.type === 'bodyweight' ? 'Reps only' : 'Weight × Reps'}
+                        {ex.group} • {ex.type === 'timed' ? 'Timed rounds' : ex.type === 'hold' ? 'Timed hold' : ex.type === 'bodyweight' ? 'Reps · add weight optional' : 'Weight × Reps'}
                       </p>
                     </div>
                     <div
@@ -1395,7 +1404,7 @@ export default function WorkoutLogger() {
                       <Thumbnail exId={ex.id} />
                       <div className="flex-1 min-w-0">
                         <h3 className="font-semibold text-[#1C1C1E] truncate">{ex.name}</h3>
-                        <p className="text-xs text-[#8E8E93]">{ex.type === 'timed' ? 'Timed rounds' : ex.type === 'hold' ? 'Timed hold · weight optional' : ex.type === 'bodyweight' ? 'Bodyweight' : 'Weighted'}</p>
+                        <p className="text-xs text-[#8E8E93]">{ex.type === 'timed' ? 'Timed rounds' : ex.type === 'hold' ? 'Timed hold · weight optional' : ex.type === 'bodyweight' ? 'Bodyweight · extra weight optional' : 'Weighted'}</p>
                       </div>
                       <button
                         onClick={() => setActiveItems(tidyGroups(activeItems.filter((i) => i.instanceId !== item.instanceId)))}
@@ -1535,7 +1544,7 @@ export default function WorkoutLogger() {
                     <div className="space-y-1.5">
                       <div className="grid grid-cols-12 text-[10px] font-semibold text-[#8E8E93] uppercase px-1">
                         <span className="col-span-2">Set</span>
-                        <span className="col-span-4">{ex.type === 'bodyweight' ? '' : 'Weight (lb)'}</span>
+                        <span className="col-span-4">{ex.type === 'bodyweight' ? 'Added lb' : 'Weight (lb)'}</span>
                         <span className="col-span-3">Reps</span>
                         <span className="col-span-3 text-right">Done</span>
                       </div>
@@ -1543,7 +1552,18 @@ export default function WorkoutLogger() {
                         <div key={sIdx} className="grid grid-cols-12 gap-1.5 items-center">
                           <span className="col-span-2 text-sm font-semibold text-[#636366] pl-2">{sIdx + 1}</span>
                           {ex.type === 'bodyweight' ? (
-                            <span className="col-span-4 text-xs text-[#AEAEB2] pl-1">BW</span>
+                            <div className="col-span-4 min-w-0 relative">
+                              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-base font-medium text-[#8E8E93] pointer-events-none">+</span>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                placeholder={Number(s.prevWeight) ? s.prevWeight : 'BW'}
+                                value={s.weight}
+                                onChange={(e) => updateSet(item.instanceId, sIdx, 'weight', e.target.value)}
+                                className="w-full bg-[#F5F5F7] rounded-lg pl-6 pr-2 py-1.5 text-base font-medium outline-none placeholder:text-[#C7C7CC]"
+                                aria-label="Added weight in pounds, leave blank for bodyweight only"
+                              />
+                            </div>
                           ) : (
                             <input
                               type="number"
@@ -1732,7 +1752,7 @@ export default function WorkoutLogger() {
                           ? it.sets.map((x) => `${Number(x.weight) ? x.weight + ' lb ' : ''}${fmtSecs(x.secs)}`).join(', ')
                           : ex?.type === 'timed'
                           ? `${it.sets.length} round${it.sets.length === 1 ? '' : 's'} · ${fmtSecs(it.sets.reduce((a, x) => a + (Number(x.secs) || 0), 0))} total`
-                          : it.sets.map((s) => (ex?.type === 'bodyweight' ? `${s.reps}` : `${s.weight}×${s.reps}`)).join(', ') || 'No sets'}
+                          : it.sets.map((s) => (ex?.type === 'bodyweight' ? (Number(s.weight) ? `+${s.weight}×${s.reps}` : `${s.reps}`) : `${s.weight}×${s.reps}`)).join(', ') || 'No sets'}
                       </p>
                     </div>
                   </div>
@@ -1751,7 +1771,7 @@ export default function WorkoutLogger() {
     const ex = exercises.find((e) => e.id === progressExId) || exercises[0];
     const stats = computeGroupStats(logs, exercises, GROUPS.filter((g) => g !== 'All').concat(
       Array.from(new Set(exercises.map((e) => e.group).filter((g) => !GROUPS.includes(g))))
-    ), range, activities);
+    ), range, activities, bodyweight);
     const openExercise = (id) => {
       setProgressExId(id);
       setProgressView('exercise');
@@ -1840,6 +1860,26 @@ export default function WorkoutLogger() {
   const renderSetup = () => (
     <div className="space-y-5">
       <h1 className="text-3xl font-bold tracking-tight text-[#1C1C1E]">Setup</h1>
+
+      <div className="bg-white rounded-2xl border border-[#E5E5EA] p-4 space-y-2">
+        <h2 className="text-sm font-semibold text-[#8E8E93] uppercase tracking-wider">Your Bodyweight</h2>
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            inputMode="decimal"
+            placeholder="e.g. 175"
+            value={profile.bodyweight || ''}
+            onChange={(e) => setProfile({ ...profile, bodyweight: e.target.value })}
+            onBlur={() => pushDoc('profile', { bodyweight: profile.bodyweight || '' })}
+            className="w-28 bg-[#F5F5F7] rounded-xl px-3 py-2 text-base outline-none"
+            aria-label="Your bodyweight in pounds"
+          />
+          <span className="text-sm text-[#636366]">lb</span>
+        </div>
+        <p className="text-xs text-[#8E8E93]">
+          Optional. With it, a weighted pull-up or push-up counts toward your strength trend as your bodyweight plus the added weight, so 8 reps with +25 lb scores higher than 10 reps without. Leave blank and bodyweight moves are scored by reps alone.
+        </p>
+      </div>
 
       <div className="bg-white rounded-2xl border border-[#E5E5EA] p-4 space-y-3">
         <h2 className="text-sm font-semibold text-[#8E8E93] uppercase tracking-wider">Add Exercise</h2>

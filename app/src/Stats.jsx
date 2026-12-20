@@ -43,8 +43,10 @@ const compact = (v) => {
 };
 const pct = (v) => (v > 0 ? '+' : '') + (Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)) + '%';
 
-const unitOf = (ex) => (ex.type === 'timed' ? ' min' : ex.type === 'hold' ? ' s' : ex.type === 'bodyweight' ? ' reps' : ' lb');
-const mLabel = (ex) => (ex.type === 'timed' ? ' min of rounds' : ex.type === 'hold' ? ' s longest hold' : ex.type === 'bodyweight' ? ' reps best set' : ' lb est. max');
+// Set by computeGroupStats: with a bodyweight on file, bodyweight moves are scored like lifts (bodyweight + added weight)
+let BODYWEIGHT = 0;
+const unitOf = (ex) => (ex.type === 'timed' ? ' min' : ex.type === 'hold' ? ' s' : ex.type === 'bodyweight' ? (BODYWEIGHT ? ' lb' : ' reps') : ' lb');
+const mLabel = (ex) => (ex.type === 'timed' ? ' min of rounds' : ex.type === 'hold' ? ' s longest hold' : ex.type === 'bodyweight' ? (BODYWEIGHT ? ' lb est. max with bodyweight' : ' reps best set') : ' lb est. max');
 const fmtSecs = (secs) => {
   const n = Math.max(0, Math.round(num(secs)));
   return `${Math.floor(n / 60)}:${pad2(n % 60)}`;
@@ -60,7 +62,7 @@ export const RANGES = [
 
 // Every logged session of every exercise, with its numbers worked out, in date order.
 // pr = beat every earlier session of that exercise (all time).
-export function buildHistory(logs, exMap) {
+export function buildHistory(logs, exMap, bodyweight = 0) {
   const byEx = {};
   Object.keys(logs)
     .sort()
@@ -84,8 +86,10 @@ export function buildHistory(logs, exMap) {
         const longest = Math.max(0, ...sets.map((s) => num(s.secs)));
         // Weighted lifts are scored by estimated max; bodyweight moves by best set of reps;
         // timed work (boxing, jump rope) by total minutes
+        // bodyweight moves: with a bodyweight on file, estimated max of bodyweight + added weight; else best set of reps
+        const bwMax = ex.type === 'bodyweight' && bodyweight > 0 ? Math.max(0, ...sets.map((s) => e1RM(bodyweight + num(s.weight), s.reps))) : 0;
         // holds (wall sits, planks) by the longest single hold, in seconds
-        const m = hold ? longest : timed ? Math.round((totalSecs / 60) * 10) / 10 : weighted && best1RM > 0 ? best1RM : bestReps;
+        const m = bwMax ? bwMax : hold ? longest : timed ? Math.round((totalSecs / 60) * 10) / 10 : weighted && best1RM > 0 ? best1RM : bestReps;
         (byEx[it.exerciseId] = byEx[it.exerciseId] || []).push({
           date, week: weekStart(date), sets, best1RM, topW, repsAtTop, bestReps, totalReps, vol: hold ? 0 : vol, m, nSets: sets.length, timed, hold, totalSecs, longest,
         });
@@ -138,9 +142,10 @@ function strengthIndex(exIds, history, weeks) {
   return { points, n: series.length, last: lastVal ?? null };
 }
 
-export function computeGroupStats(logs, exercises, groups, range, activities = {}) {
+export function computeGroupStats(logs, exercises, groups, range, activities = {}, bodyweight = 0) {
+  BODYWEIGHT = bodyweight;
   const exMap = Object.fromEntries(exercises.map((e) => [e.id, e]));
-  const history = buildHistory(logs, exMap);
+  const history = buildHistory(logs, exMap, bodyweight);
   const weeks = rangeWeeks(range, history);
   const first = weeks[0];
   const inRange = (s) => s.week >= first;
@@ -876,12 +881,12 @@ export function ExerciseStats({ ex, history, range, weeksStart }) {
   const best = Math.max(...all.map((s) => s.m));
   const first = list[0], last = list[list.length - 1];
   const change = list.length >= 2 && first.m > 0 ? (last.m / first.m - 1) * 100 : null;
-  const setStr = (s) => s.sets.map((x) => (hold ? `${num(x.weight) ? num(x.weight) + ' lb ' : ''}${fmtSecs(x.secs)}` : timed ? fmtSecs(x.secs) : bw ? `${x.reps}` : `${num(x.weight)}×${x.reps}`)).join(', ');
+  const setStr = (s) => s.sets.map((x) => (bw && num(x.weight) ? `+${num(x.weight)}×${x.reps}` : hold ? `${num(x.weight) ? num(x.weight) + ' lb ' : ''}${fmtSecs(x.secs)}` : timed ? fmtSecs(x.secs) : bw ? `${x.reps}` : `${num(x.weight)}×${x.reps}`)).join(', ');
 
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
-        <Tile label={hold ? 'Longest hold (all time)' : timed ? 'Most time in a session' : bw ? 'Best set (all time)' : 'Best est. max (all time)'} value={best + unitOf(ex)} />
+        <Tile label={hold ? 'Longest hold (all time)' : timed ? 'Most time in a session' : bw && !BODYWEIGHT ? 'Best set (all time)' : 'Best est. max (all time)'} value={best + unitOf(ex)} />
         <Card className="!p-3.5">
           <p className="text-xs text-[#8E8E93] font-medium">Change in range</p>
           <div className="mt-0.5"><Trend v={change} /></div>
@@ -931,14 +936,34 @@ export function ExerciseStats({ ex, history, range, weeksStart }) {
         </>
       ) : bw ? (
         <>
+          {BODYWEIGHT > 0 && (
+            <>
+              <Card>
+                <ChartTitle title="Estimated max" note={`Your bodyweight (${BODYWEIGHT} lb) plus any added weight, worked out with your reps`} />
+                <LineChart labels={labels} values={list.map((s) => s.m)} tipFmt={(v, i) => `${v} lb${list[i].topW ? ` (+${list[i].topW} lb added)` : ''}`} dots />
+              </Card>
+              {list.length >= 2 && (
+                <Card>
+                  <ChartTitle title="Change from the session before" note="Estimated max, in pounds. Green up, red down." />
+                  <DeltaColumns labels={labels} values={list.map((s) => (s.prev ? s.m - s.prev.m : null))} unit=" lb" />
+                </Card>
+              )}
+            </>
+          )}
           <Card>
             <ChartTitle title="Best set" note="Most reps in a single set, each session" />
             <LineChart labels={labels} values={list.map((s) => s.bestReps)} tipFmt={(v) => v + ' reps'} dots />
           </Card>
-          {list.length >= 2 && (
+          {list.length >= 2 && !BODYWEIGHT && (
             <Card>
               <ChartTitle title="Change from the session before" note="Best set, in reps. Green up, red down." />
               <DeltaColumns labels={labels} values={list.map((s) => (s.prev ? s.bestReps - s.prev.bestReps : null))} unit=" reps" />
+            </Card>
+          )}
+          {list.some((s) => s.topW > 0) && (
+            <Card>
+              <ChartTitle title="Added weight" note="Heaviest vest, belt or plate you wore, each session" />
+              <LineChart labels={labels} values={list.map((s) => s.topW)} tipFmt={(v, i) => (v ? `+${v} lb × ${list[i].repsAtTop}` : 'Bodyweight only')} dots />
             </Card>
           )}
           <Card>
@@ -996,7 +1021,9 @@ export function ExerciseStats({ ex, history, range, weeksStart }) {
                       </>
                     ) : bw ? (
                       <>
+                        {(s.topW || s.prev.topW) ? <Delta v={s.topW - s.prev.topW} unit=" lb added" /> : null}
                         <Delta v={s.bestReps - s.prev.bestReps} unit=" best set" />
+                        {BODYWEIGHT > 0 && <Delta v={s.m - s.prev.m} unit=" lb est. max" />}
                         <Delta v={s.totalReps - s.prev.totalReps} unit=" total reps" />
                       </>
                     ) : (
@@ -1009,7 +1036,7 @@ export function ExerciseStats({ ex, history, range, weeksStart }) {
                   </div>
                 )}
               </div>
-              <span className="text-xs text-[#636366] shrink-0">{hold ? `best ${fmtSecs(s.longest)}` : timed ? `${fmtSecs(s.totalSecs)} total` : bw ? `${s.totalReps} reps` : `max ${s.best1RM} lb`}</span>
+              <span className="text-xs text-[#636366] shrink-0">{hold ? `best ${fmtSecs(s.longest)}` : timed ? `${fmtSecs(s.totalSecs)} total` : bw ? (BODYWEIGHT ? `max ${s.m} lb` : `${s.totalReps} reps`) : `max ${s.best1RM} lb`}</span>
             </div>
           ))}
       </Card>
