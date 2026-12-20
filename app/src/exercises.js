@@ -148,6 +148,11 @@ export const DEFAULT_EXERCISES = [
     ['ab-clock', 'The Clock (Around the World)'],
     ['ab-golden-gate', 'Golden Gate Bridge Lift'],
     ['ab-side-plank-hip', 'Side Plank Hip Lifts'],
+    ['ab-leg-raises', 'Leg Raises'],
+    ['ab-leg-raise-hip', 'Leg Raise with Hip Lift'],
+    ['ab-vhold-bicycle', 'V-Hold Bicycle'],
+    ['ab-vhold-reverse-bike', 'V-Hold Reverse Bicycle'],
+    ['ab-knee-high-crunch', 'Knee-High Crunch'],
   ]),
   // Gym Machines chart
   ...make('Machines', W, [

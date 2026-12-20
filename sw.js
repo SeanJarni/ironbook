@@ -1,7 +1,7 @@
 /* Ironbook service worker: caches the whole app so it opens with no internet (gym basements).
    The block between the BUILD markers is written by tools/build_sw.py. */
 // BUILD:START
-const VERSION='7e1cd409e38c';
+const VERSION='898abee9fd68';
 const ASSETS=[
   './',
   'index.html',
@@ -20,12 +20,17 @@ const ASSETS=[
   'img/ab-golden-gate.jpg',
   'img/ab-hip-rock.jpg',
   'img/ab-in-outs.jpg',
+  'img/ab-knee-high-crunch.jpg',
   'img/ab-leg-climbs.jpg',
+  'img/ab-leg-raise-hip.jpg',
+  'img/ab-leg-raises.jpg',
   'img/ab-mason.jpg',
   'img/ab-oblique-vup.jpg',
   'img/ab-plank-knee.jpg',
   'img/ab-pulse-ups.jpg',
   'img/ab-side-plank-hip.jpg',
+  'img/ab-vhold-bicycle.jpg',
+  'img/ab-vhold-reverse-bike.jpg',
   'img/ab-vup-rollup.jpg',
   'img/bk-back-ext.jpg',
   'img/bk-barbell-row.jpg',
